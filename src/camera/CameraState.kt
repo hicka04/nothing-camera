@@ -9,6 +9,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
+import androidx.camera.core.UseCaseGroup
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.video.MediaStoreOutputOptions
@@ -24,9 +25,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.awaitCancellation
+import androidx.lifecycle.repeatOnLifecycle
+import dev.hicka04.nothingcamera.hdr.HdrEffect
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -72,18 +75,24 @@ class CameraState(private val context: Context) {
      */
     suspend fun bindToLifecycle(lifecycleOwner: LifecycleOwner) {
         val processCameraProvider = ProcessCameraProvider.awaitInstance(context.applicationContext)
-        processCameraProvider.bindToLifecycle(
-            lifecycleOwner,
-            DEFAULT_BACK_CAMERA,
-            previewUseCase,
-            imageCaptureUseCase,
-            videoCaptureUseCase,
-        )
-
+        val hdrEffect = HdrEffect()
         try {
-            awaitCancellation()
+            val camera = processCameraProvider.bindToLifecycle(
+                lifecycleOwner,
+                DEFAULT_BACK_CAMERA,
+                UseCaseGroup.Builder()
+                    .addUseCase(previewUseCase)
+                    .addUseCase(imageCaptureUseCase)
+                    .addUseCase(videoCaptureUseCase)
+                    .addEffect(hdrEffect)
+                    .build(),
+            )
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                hdrEffect.keepExposureReduced(context, camera)
+            }
         } finally {
             processCameraProvider.unbindAll()
+            hdrEffect.release()
         }
     }
 
